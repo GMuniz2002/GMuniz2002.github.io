@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f6e8c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prontuário">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Prontuário Eletrônico</title>
 <style>
   :root { --bg:#f4f6f8; --card:#fff; --ink:#1d2733; --muted:#5f6b7a; --line:#d9dfe6; --brand:#0f6e8c; --brand-d:#0b566e; }
@@ -45,6 +52,7 @@
   button.primary:hover { background:var(--brand-d); }
   .dlg section { border:0; padding:0; margin:0 0 6px; }
   .dlg section h2 { display:none; }
+  [hidden] { display:none !important; }
 </style>
 </head>
 <body>
@@ -94,6 +102,14 @@
   <div id="gfrBody"></div>
   <div class="dlg-actions"><button id="gfrClose">Fechar</button></div>
 </dialog>
+<dialog id="dlgGest" class="dlg" style="max-width:520px">
+  <h3>Calculadora de gestação</h3>
+  <label for="gestDum">DUM (data da última menstruação)</label>
+  <input id="gestDum" maxlength="10" inputmode="numeric" autocomplete="off">
+  <div id="gestOut" style="margin-top:12px;white-space:pre-line;font-size:14px;line-height:1.6"></div>
+  <p class="hint" id="gestNote"></p>
+  <div class="dlg-actions"><button id="gestClose">Fechar</button></div>
+</dialog>
 <dialog id="dlgClear" class="dlg">
   <h3>Limpar o formulário?</h3>
   <p class="hint" style="margin:0">Todos os campos serão apagados para um novo atendimento. Isso não pode ser desfeito.</p>
@@ -128,8 +144,8 @@
         {k:"nasc",  l:"Data de nascimento", o:"Nascimento", t:"datebr"},
         {k:"idade", l:"Idade (automática)", t:"auto", noOut:1},
         {k:"sexo",  l:"Sexo", o:"Sexo", t:"sel", opts:["Feminino","Masculino","Outro"]},
-        {k:"doc",   l:"CPF / Nº prontuário", o:"CPF/Prontuário"},
-        {k:"data",  l:"Data do atendimento", o:"Atendimento", t:"dt"},
+        {k:"doc",   l:"CPF", o:"CPF"},
+        {k:"data",  l:"Data do atendimento", o:"Data do atendimento", t:"dt", top:1},
         {k:"prof",  l:"Atendimento realizado por", o:"Atendimento realizado por", top:1}
       ]}
     ]},
@@ -161,7 +177,6 @@
         {k:"hidrica", l:"Ingesta hídrica"}
       ]},
       { sub:"ISDA (interrogatório sobre os diversos aparelhos)", out:"ISDA", mode:"lines", f:[
-        {k:"isgeral",  l:"Sintomas gerais", t:"area", full:1, rows:2},
         {k:"dor",      l:"Dor (0-10)", full:1},
         {k:"ispele",   l:"Pele e fâneros", full:1},
         {k:"iscab",    l:"Cabeça e pescoço", full:1},
@@ -176,6 +191,20 @@
         {k:"saudemf",  l:"Saúde masculina/feminina", full:1},
         {k:"ativsex",  l:"Atividade sexual", full:1},
         {k:"isosteo",  l:"Osteomuscular", full:1}
+      ]}
+    ]},
+
+    { title:"Saúde da mulher", onlyF:1, gestBtn:1, groups:[
+      { out:"SAÚDE DA MULHER", mode:"lines", f:[
+        {k:"gpa",     l:"Histórico gestacional (G0P0A0)", o:"Histórico gestacional"},
+        {k:"menarca", l:"Menarca (idade)", o:"Menarca"},
+        {k:"dum",     l:"DUM (data da última menstruação)", o:"DUM", t:"datebr", noAge:1},
+        {k:"ciclo",   l:"Ciclo menstrual (regularidade, duração, fluxo)", o:"Ciclo menstrual", full:1},
+        {k:"contra",  l:"Método contraceptivo", o:"Contracepção"},
+        {k:"meno",    l:"Menopausa / terapia hormonal", o:"Menopausa/TRH"},
+        {k:"preven",  l:"Último preventivo (Papanicolau)", o:"Último preventivo"},
+        {k:"mamo",    l:"Última mamografia", o:"Última mamografia"},
+        {k:"obsm",    l:"Observações (intercorrências, partos, amamentação)", o:"Observações", t:"area", full:1}
       ]}
     ]},
 
@@ -280,6 +309,15 @@
       var bdg2 = document.createElement("span"); bdg2.id = "gfrBadge"; bdg2.className = "hint"; bdg2.style.margin = "0";
       row2.appendChild(bt2); row2.appendChild(bdg2); sec.appendChild(row2);
     }
+    if (c.gestBtn) {
+      var rowG = document.createElement("div");
+      rowG.style.cssText = "margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap";
+      var btG = document.createElement("button"); btG.type = "button"; btG.id = "btnGest"; btG.className = "primary";
+      btG.textContent = "Calcular gestação";
+      var bdG = document.createElement("span"); bdG.id = "gestBadge"; bdG.className = "hint"; bdG.style.margin = "0";
+      rowG.appendChild(btG); rowG.appendChild(bdG); sec.appendChild(rowG);
+    }
+    if (c.onlyF) { sec.id = "secMulher"; sec.hidden = true; }
     (c.dlg ? document.getElementById(c.dlg) : form).appendChild(sec);
   });
 
@@ -323,10 +361,9 @@
     var y=h.getFullYear()-n.getFullYear(), m=h.getMonth()-n.getMonth(), d=h.getDate()-n.getDate();
     if(d<0){ m--; d+=new Date(h.getFullYear(), h.getMonth(), 0).getDate(); }
     if(m<0){ y--; m+=12; }
-    if(y>=2) return y+" anos";
-    if(y===1) return "1 ano"+(m ? " e "+m+(m===1 ? " mês" : " meses") : "");
-    if(m>=1) return m+(m===1 ? " mês" : " meses");
-    return d+(d===1 ? " dia" : " dias");
+    if(y>=1) return y+"a "+m+"m";
+    if(m>=1) return m+"m"+(d ? " "+d+"d" : "");
+    return d+"d";
   }
   function calcIdade(){ els.idade.value=idadeDe(isoFromBR(els.nasc.value)); }
   function num(k){ return parseFloat((els[k].value||"").replace(",",".")); }
@@ -345,7 +382,7 @@
       v=v.split("\n").filter(function(l){ l=l.trim(); return l && !/^[A-ZÀ-Ú ]+:$/.test(l); }).join("\n");
       if(!v) return "";
     }
-    if(d.t==="datebr"){ var iso=isoFromBR(v); if(!iso) return v; var ig=idadeDe(iso); return fmtDate(iso)+(ig ? " ("+ig+")" : ""); }
+    if(d.t==="datebr"){ var iso=isoFromBR(v); if(!iso) return v; var ig=d.noAge ? "" : idadeDe(iso); return fmtDate(iso)+(ig ? " ("+ig+")" : ""); }
     if(d.t==="date") { var s=fmtDate(v); if(d.k==="nasc" && idadeDe(v)) s+=" ("+idadeDe(v)+")"; return s; }
     if(d.t==="dt") return fmtDT(v);
     return v;
@@ -369,9 +406,20 @@
            +(treated ? b.st : b.su)*Math.log(sbp)+(smoker ? b.sm : 0)+(diab ? b.db : 0);
     return 100*(1-Math.pow(b.s0, Math.exp(sum-b.mean)));
   }
+  function setNota(el,msg,aviso,err){
+    if(!el) return;
+    el.textContent="";
+    if(msg){
+      var m=document.createElement("span"); m.textContent=msg;
+      m.style.display="block"; m.style.marginBottom="1em";      // linha vazia antes das referências
+      if(err){ m.style.color="#d93025"; m.style.fontWeight="600"; }
+      el.appendChild(m);
+    }
+    var a=document.createElement("span"); a.textContent=aviso; a.style.display="block"; el.appendChild(a);
+  }
   var RCV_AVISO="Escore de Risco Global (Framingham 2008, evento cardiovascular em 10 anos). Apoio à decisão: não substitui o julgamento clínico.";
   function calcRcv(){
-    var nota=document.getElementById("rcvNote"), out="", msg="";
+    var nota=document.getElementById("rcvNote"), out="", msg="", err=false;
     var usedEl=document.getElementById("rcvUsed");
     if(usedEl){
       var a0=idadeNum(isoFromBR(els.nasc.value));
@@ -388,7 +436,7 @@
       var tc=num("ct"), hdl=num("hdl");
       if(age===null) falta.push("data de nascimento");
       if(!sx) falta.push("sexo (Feminino ou Masculino)");
-      if(!(sbp>=60 && sbp<=300)) falta.push("PA (ex.: 120/80)");
+      if(!(sbp>=60 && sbp<=300)) falta.push("PA");
       if(!(tc>0)) falta.push("colesterol total");
       if(!(hdl>0)) falta.push("HDL");
       if(!els.fumante.value) falta.push("tabagista");
@@ -396,6 +444,7 @@
       if(!els.anti.value) falta.push("PA em tratamento");
       if(falta.length){
         msg="Para calcular, falta: "+falta.join(", ")+".";
+        err=true;
       } else if(age<30 || age>74){
         msg="O escore é validado para 30 a 74 anos (idade atual: "+age+"). Não calculado.";
       } else {
@@ -408,7 +457,7 @@
     }
     els.rcv.value=out;
     var bd=document.getElementById("rcvBadge"); if(bd) bd.textContent=out;
-    if(nota) nota.textContent=(msg ? msg+" " : "")+RCV_AVISO;
+    setNota(nota,msg,RCV_AVISO,err);
   }
 
   // ---- taxa de filtração glomerular: CKD-EPI 2021 (creatinina, sem raça) ----
@@ -426,7 +475,7 @@
   }
   var TFG_AVISO="CKD-EPI 2021 (creatinina, sem raça), classificação KDIGO G1–G5. Estimativa para adultos com função renal estável: menos confiável em gestação, extremos de massa muscular, lesão renal aguda e com medicamentos que alteram a creatinina. O diagnóstico de DRC exige alteração por mais de 3 meses e avaliação da albuminúria. Apoio à decisão: não substitui o julgamento clínico.";
   function calcGfr(){
-    var out="", msg="", nota=document.getElementById("gfrNote"), usedEl=document.getElementById("gfrUsed");
+    var out="", msg="", err=false, nota=document.getElementById("gfrNote"), usedEl=document.getElementById("gfrUsed");
     var age=idadeNum(isoFromBR(els.nasc.value));
     if(age!==null && age<0) age=null;
     var sx=els.sexo.value==="Feminino" ? "F" : (els.sexo.value==="Masculino" ? "M" : "");
@@ -435,21 +484,64 @@
     if(age===null) falta.push("data de nascimento");
     if(!sx) falta.push("sexo (Feminino ou Masculino)");
     if(!(scr>0 && scr<=30)) falta.push("creatinina sérica (mg/dL)");
-    if(falta.length) msg="Para calcular, falta: "+falta.join(", ")+".";
+    if(falta.length){ msg="Para calcular, falta: "+falta.join(", ")+"."; err=true; }
     else if(age<18) msg="A equação CKD-EPI é para adultos (18 anos ou mais); em crianças usa-se a equação de Schwartz. Idade atual: "+age+". Não calculado.";
     else { var v=Math.round(ckdepi(sx,age,scr)); out=v+" mL/min/1,73 m² — "+estagioTfg(v); }
     els.gfr.value=out;
     var bd=document.getElementById("gfrBadge"); if(bd) bd.textContent=out;
-    if(nota) nota.textContent=(msg ? msg+" " : "")+TFG_AVISO;
+    setNota(nota,msg,TFG_AVISO,err);
   }
 
+  // ---- gestação: idade gestacional e DPP pela DUM (regra de Naegele: DUM + 280 dias) ----
+  function plur(n,a,b){ return n+" "+(n===1 ? a : b); }
+  function updateWomen(){
+    var sec=document.getElementById("secMulher");
+    if(sec) sec.hidden=(els.sexo.value!=="Feminino");
+  }
+  var GEST_NOTA="Regra de Naegele: DPP = DUM + 280 dias, supondo ciclos regulares de 28 dias. Com DUM incerta ou ciclos irregulares, confirme a idade gestacional por ultrassom, de preferência no 1º trimestre. A DUM digitada aqui é a mesma do campo DUM em Saúde da mulher. Apoio à decisão: não substitui o julgamento clínico. O resultado não entra no texto gerado.";
+  function calcGest(){
+    var raw=(els.dum.value||"").trim(), iso=isoFromBR(raw), out="", badge="", msg="";
+    if(!raw) msg="Informe a DUM (data da última menstruação).";
+    else if(!iso) msg="DUM inválida. Use o formato dd/mm/aaaa.";
+    else {
+      var d0=new Date(iso+"T00:00:00"), h=new Date(); h.setHours(0,0,0,0);
+      var dias=Math.round((h-d0)/86400000);
+      if(dias<0) msg="A DUM está no futuro.";
+      else if(dias>308) msg="A DUM indica mais de 44 semanas de gestação: confira a data.";
+      else {
+        var sem=Math.floor(dias/7), rd=dias%7;
+        var tri=sem<=13 ? "1º" : (sem<=27 ? "2º" : "3º");
+        var sit=sem>=42 ? " — pós-termo" : (sem>=37 ? " — termo" : "");
+        var dpp=new Date(d0.getTime()); dpp.setDate(dpp.getDate()+280);
+        var dppTxt=two(dpp.getDate())+"/"+two(dpp.getMonth()+1)+"/"+dpp.getFullYear();
+        var falta=280-dias;
+        var fl = falta>0 ? "Faltam "+plur(falta,"dia","dias")+" ("+plur(Math.floor(falta/7),"semana","semanas")+" e "+plur(falta%7,"dia","dias")+") para a DPP"
+               : (falta===0 ? "Hoje é a DPP" : "DPP há "+plur(-falta,"dia","dias"));
+        out="Idade gestacional hoje: "+plur(sem,"semana","semanas")+" e "+plur(rd,"dia","dias")+"\n"
+           +"Trimestre: "+tri+sit+"\n"
+           +"DPP (Naegele): "+dppTxt+"\n"+fl;
+        badge="IG "+sem+"s"+rd+"d · DPP "+dppTxt;
+      }
+    }
+    var o=document.getElementById("gestOut"); if(o) o.textContent=out||msg;
+    var n=document.getElementById("gestNote"); if(n) n.textContent=GEST_NOTA;
+    var b=document.getElementById("gestBadge"); if(b) b.textContent=badge;
+  }
+
+  function fieldDef(k){
+    var r=null;
+    CARDS.forEach(function(c){ c.groups.forEach(function(g){ g.f.forEach(function(d){ if(d.k===k) r=d; }); }); });
+    return r;
+  }
   function build(){
-    calcImc(); calcIdade(); calcRcv(); calcGfr();
+    calcImc(); calcIdade(); calcRcv(); calcGfr(); calcGest();
     var W=40, TITULO="PRONTUÁRIO";
     var out=[" ".repeat(Math.floor((W-TITULO.length)/2))+TITULO,"=".repeat(W)];
     var profv=(els.prof.value||"").trim();
+    var datad=fieldDef("data"), datav=datad ? valueOf(datad) : "";
+    if(datav) out.push("Data do atendimento: "+datav);
     if(profv) out.push("Atendimento realizado por: "+profv);
-    CARDS.forEach(function(c){ if(c.dlg) return;   // calculadora de risco: não entra no texto
+    CARDS.forEach(function(c){ if(c.dlg || (c.onlyF && els.sexo.value!=="Feminino")) return;   // calculadora de risco: não entra no texto
       c.groups.forEach(function(g){
       if(g.mode==="blocks"){
         g.f.forEach(function(d){ var v=valueOf(d); if(v){ out.push(""); out.push(d.o||d.l.toUpperCase()); out.push(v); } });
@@ -488,7 +580,7 @@
       if(d.legacy.some(function(l){ return norm(l)===cur; })) els[d.k].value="";
     }); }); });
   }
-  function refresh(){ preview.value=build(); save(); }
+  function refresh(){ updateWomen(); preview.value=build(); save(); }
   function toast(m){ var t=document.getElementById("toast"); t.textContent=m; t.classList.add("show"); setTimeout(function(){t.classList.remove("show");},1800); }
 
   form.addEventListener("input", refresh);
@@ -508,11 +600,27 @@
     var nome=(els.nome.value.trim()||"paciente").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"_").replace(/^_|_$/g,"");
     var dt=(els.data.value||new Date().toISOString()).slice(0,10);
     var blob=new Blob(["\uFEFF"+txt.replace(/\n/g,"\r\n")],{type:"text/plain;charset=utf-8"});
-    var a=document.createElement("a");
-    a.href=URL.createObjectURL(blob); a.download="prontuario_"+nome+"_"+dt+".txt";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); },500);
-    toast("Arquivo .txt gerado");
+    var fname="prontuario_"+nome+"_"+dt+".txt";
+    function baixar(){
+      var a=document.createElement("a");
+      a.href=URL.createObjectURL(blob); a.download=fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); },500);
+      toast("Arquivo .txt gerado");
+    }
+    // como app na tela de início do iPhone o download direto pode falhar: usa a folha de compartilhamento (Salvar em Arquivos)
+    var standalone=(window.navigator && window.navigator.standalone===true) || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if(standalone && window.File && navigator.canShare && navigator.share){
+      try{
+        var arq=new File([blob],fname,{type:"text/plain"});
+        if(navigator.canShare({files:[arq]})){
+          navigator.share({files:[arq]}).then(function(){ toast("Arquivo .txt enviado"); },
+            function(e){ if(!e || e.name!=="AbortError") baixar(); });
+          return;
+        }
+      }catch(err){}
+    }
+    baixar();
   };
 
   function doClear(){
@@ -589,6 +697,18 @@
   };
   document.getElementById("gfrClose").onclick=function(){ gfrDlg.close(); };
 
+  // ---- janela da gestação (a DUM é a mesma do campo em Saúde da mulher) ----
+  var gestDlg=document.getElementById("dlgGest"), gestDum=document.getElementById("gestDum");
+  attachDateBR(gestDum);
+  function syncDum(){ els.dum.value=gestDum.value; refresh(); }
+  gestDum.addEventListener("input", syncDum);
+  gestDum.addEventListener("change", syncDum);
+  document.getElementById("btnGest").onclick=function(){
+    gestDum.value=els.dum.value; refresh();
+    if(gestDlg.showModal) gestDlg.showModal(); else toast("Seu navegador não abre esta janela");
+  };
+  document.getElementById("gestClose").onclick=function(){ gestDlg.close(); };
+
   // ---- importar texto (.txt ou colado) para o formulário ----
   var impDlg=document.getElementById("dlgImport"), impText=document.getElementById("impText"),
       impFile=document.getElementById("impFile"), impMsg=document.getElementById("impMsg"),
@@ -615,6 +735,9 @@
   });
 
   if(byK.prof && !exact["profissional"]) exact["profissional"]=byK.prof;   // textos antigos
+  if(byK.gpa && !exact["g/p/a"]) exact["g/p/a"]=byK.gpa;
+  if(byK.doc && !exact["cpf/prontuario"]) exact["cpf/prontuario"]=byK.doc;   // textos antigos
+  if(byK.data && !exact["atendimento"]) exact["atendimento"]=byK.data;   // textos antigos
 
   function two(n){ return ("0"+n).slice(-2); }
   function parseVal(d,v){          // devolve o valor pronto para o campo, ou null se não der para usar
@@ -715,6 +838,11 @@
   applyTemplates();
   refresh();
 })();
+</script>
+<script>
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); });
+}
 </script>
 </body>
 </html>
